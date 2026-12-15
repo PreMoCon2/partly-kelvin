@@ -46,6 +46,7 @@ internal class SavedCitiesSession(
         }
 
         var now: Long = System.currentTimeMillis()
+        // Normal refreshes request only stale or missing readings. The Refresh button requests every saved city.
         var requests: MutableList<Place?> = ArrayList<Place?>()
         for (place: Place? in store.favorites()) {
             var preview: CityWeather? = store.overview(place)
@@ -82,6 +83,7 @@ internal class SavedCitiesSession(
             store.saveOverviews(replies)
         }
         loading = false
+        // Give the provider time after a failed request. A manual refresh can retry immediately.
         retryAfter = if (incomplete) SystemClock.elapsedRealtime() + RETRY_DELAY else 0
         status = if (incomplete) "Some cities couldn’t refresh. Tap Refresh to try again." else null
         changed.run()

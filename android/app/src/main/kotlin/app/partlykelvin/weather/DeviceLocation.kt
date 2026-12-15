@@ -28,6 +28,7 @@ internal class DeviceLocation(context: Context) {
         }
 
         val providers = locationManager.getProviders(true)
+        // Reuse a recent location fix when available and register for a short update only when needed.
         var recent: Location? = null
         for (provider in providers) {
             val previous = try {

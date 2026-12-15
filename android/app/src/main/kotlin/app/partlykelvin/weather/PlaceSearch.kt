@@ -132,6 +132,7 @@ internal class PlaceSearch(
             return
         }
         results.addView(ui!!.text("Searching places…", 14f, ui.muted, false), ui.block(8))
+        // Debounce typing and discard replies from searches that the user has since edited or closed.
         var request: Int = version
         pending = Runnable({
             active = worker.submit(Runnable({

@@ -34,6 +34,7 @@ internal class Ui(val context: Context, appearance: Appearance?) {
 
     init {
         dark = appearance!!.isDark
+        // Use the same light and dark colors across Home, search, forecasts, and Settings.
         background = if (dark) -0xeee7d9 else -0x100b01
         surface = if (dark) -0xe4dac6 else Color.WHITE
         ink = if (dark) -0xf0b01 else -0xe8dab8

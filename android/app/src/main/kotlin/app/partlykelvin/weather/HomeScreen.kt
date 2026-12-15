@@ -102,6 +102,7 @@ internal class HomeScreen(
     }
 
     private fun savedCities(): HorizontalScrollView {
+        // Keep the row compact on Home. Every saved city remains reachable by swiping.
         val strip = HorizontalScrollView(ui!!.context)
         cityStrip = strip
         strip.isHorizontalScrollBarEnabled = false

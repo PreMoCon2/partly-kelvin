@@ -43,6 +43,7 @@ internal object SettingsScreen {
             option.setMinHeight(ui.dp(48f))
             modes.addView(option, RadioGroup.LayoutParams(Ui.MATCH, Ui.WRAP))
         }
+        // Set the saved choice before registering the listener so opening Settings does not recreate the screen.
         modes.check(ids[appearance!!.ordinal])
         modes.setOnCheckedChangeListener { _, checkedId ->
             Appearance.entries.firstOrNull { ids[it.ordinal] == checkedId }

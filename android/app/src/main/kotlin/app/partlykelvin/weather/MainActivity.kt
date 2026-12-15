@@ -86,6 +86,7 @@ class MainActivity : Activity() {
         configureInsets()
         setContentView(root)
 
+        // A fresh launch opens Home. Android-driven recreation restores the page and scroll positions.
         if (state == null) {
             root!!.addView(BrandSplash(this, ui))
             main.postDelayed(Runnable({
@@ -118,6 +119,7 @@ class MainActivity : Activity() {
     }
 
     private fun applyLaunchTheme() {
+        // Tell Android the app’s theme so the system launch screen can use the same palette.
         if (Build.VERSION.SDK_INT >= 31) {
             var manager: UiModeManager? = getSystemService<UiModeManager>(UiModeManager::class.java)
             if (manager != null) {
@@ -261,6 +263,7 @@ class MainActivity : Activity() {
         return ForecastScreen(ui, state, actions)
     }
 
+    // Keep the overview and forecast scroll positions separate when either screen is rebuilt.
     private fun rememberScroll() {
         when (val current = content) {
             is HomeScreen -> {
@@ -273,6 +276,7 @@ class MainActivity : Activity() {
 
     private fun showHome() {
         dismissSearch()
+        // Stop pending detail and location work before returning to the saved-city overview.
         location!!.cancel()
         locating = false
         locationMessage = null

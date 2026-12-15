@@ -5,6 +5,7 @@ internal enum class TemperatureUnit private constructor(val symbol: String, val 
     CELSIUS("°C", "Celsius"),
     FAHRENHEIT("°F", "Fahrenheit");
 
+    // Keep API and cached readings in Celsius and convert only when formatting the display.
     fun fromCelsius(value: Double): Double {
         return when (this) {
             KELVIN -> value + 273.15

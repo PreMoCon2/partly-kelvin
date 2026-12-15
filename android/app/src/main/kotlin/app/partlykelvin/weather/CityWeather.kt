@@ -34,6 +34,7 @@ internal data class CityWeather(
             } else {
                 throw JSONException("Unexpected city overview response")
             }
+            // The API returns results in request order. Check the count before matching results to saved cities.
             if (replies.length() != places.size) {
                 throw JSONException("City overview did not return every requested location")
             }

@@ -110,6 +110,7 @@ internal class WeatherStore(context: Context) {
         var preview: CityWeather? =
             CityWeather.restore(forecasts.getString("overview:" + place!!.id, ""))
         var detail: Cached? = cached(place)
+        // Prefer the newest reading, whether it came from the Home batch or a detailed forecast.
         if (detail != null && (preview == null || detail.loadedAt > preview.updatedAt)) {
             var now: Now = detail.forecast.now
             return CityWeather(now.temperature, now.code, now.daylight, detail.loadedAt)
@@ -171,6 +172,7 @@ internal class WeatherStore(context: Context) {
             )
         }))
         var editor: Editor = forecasts.edit()
+        // Limit the larger forecast payloads separately from the compact saved-city readings.
         for (index in CACHE_LIMIT until cacheKeys.size) {
             editor.remove(cacheKeys.get(index))
         }

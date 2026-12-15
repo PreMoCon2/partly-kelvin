@@ -79,6 +79,7 @@ internal class ForecastSession(
 
     private fun load(selected: Place?) {
         cancel()
+        // Use a request version so a slow reply from an earlier city cannot replace the active forecast.
         var request: Int = version
         loading = true
         error = null
@@ -93,6 +94,7 @@ internal class ForecastSession(
                 }
                 store.save(selected, payload, loadedAt, -1)
                 main.post(Runnable({ accept(request, Cached(fresh, loadedAt, -1)) }))
+                // Display the main forecast first because air quality comes from a separate optional endpoint.
                 loadAirQuality(request, selected, payload, fresh, loadedAt)
             } catch (exception: Exception) {
                 main.post(Runnable({

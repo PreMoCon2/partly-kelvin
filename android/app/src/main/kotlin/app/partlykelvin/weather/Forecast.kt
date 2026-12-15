@@ -66,6 +66,7 @@ internal data class Forecast(
             if (times == null) {
                 return result
             }
+            // The current conditions get their own Now tile. Start hourly entries at the next hour in the city’s local time.
             var firstFutureHour: LocalDateTime? =
                 localTime.truncatedTo(ChronoUnit.HOURS).plusHours(1)
             var index: Int = 0

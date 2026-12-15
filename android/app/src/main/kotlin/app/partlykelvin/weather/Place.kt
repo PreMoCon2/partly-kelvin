@@ -51,6 +51,7 @@ internal data class Place(
             return Place("geo:" + result.getLong("id"), name, subtitle, latitude, longitude)
         }
 
+        // Round device coordinates before saving the place or using it in a forecast request.
         fun nearby(latitude: Double, longitude: Double): Place {
             return Place(
                 "device", "My location", "Approximate location",

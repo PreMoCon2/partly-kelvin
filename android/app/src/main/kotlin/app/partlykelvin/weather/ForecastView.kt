@@ -407,6 +407,7 @@ internal class ForecastView(
             ) {
                 return
             }
+            // Use the entire forecast range for every bar so temperatures can be compared across days.
             var range: Double = maxOf(max - min, 1.0)
             var left: Float = ((low - min) / range).toFloat() * maxOf(0f, width - radius * 2)
             var right: Float =

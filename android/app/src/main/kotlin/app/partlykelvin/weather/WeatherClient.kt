@@ -38,6 +38,7 @@ internal class WeatherClient() {
         if (places.isEmpty()) {
             return emptyMap()
         }
+        // Fetch only current conditions for the Home cards and reserve the ten-day payload for a city’s forecast.
         var latitudes: StringJoiner = StringJoiner(",")
         var longitudes: StringJoiner = StringJoiner(",")
         for (place: Place? in places) {

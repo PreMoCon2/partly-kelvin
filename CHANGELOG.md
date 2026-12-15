@@ -47,3 +47,8 @@ Stack the thermometer K above the centered wordmark and balance the blue and ora
 
 - Add centered navy desktop wallpapers in 4K and 1080p, and a matching phone wallpaper with room for the lock-screen clock.
 - Use the dark app palette and the approved thermometer K and wordmark.
+
+## Source annotations
+
+- Explain the startup destination, Back navigation, theme handoff, temperature conversion, and splash-related layout in the code.
+- Add comments for weather requests, search debounce, saved-city caching, and approximate location.
