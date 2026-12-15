@@ -9,3 +9,7 @@ Save the first brand concept, a yellow sun and navy cloud with a transparent Kel
 ## Introduce the thermometer K wordmark
 
 Add the approved cobalt-and-orange thermometer K and Partly Kelvin wordmark.
+
+## Add the first desktop and phone wallpapers
+
+Export the standalone thermometer K, a 4K desktop wallpaper, and a tall phone wallpaper with the mark and name.
