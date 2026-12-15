@@ -13,3 +13,7 @@ Add the approved cobalt-and-orange thermometer K and Partly Kelvin wordmark.
 ## Add the first desktop and phone wallpapers
 
 Export the standalone thermometer K, a 4K desktop wallpaper, and a tall phone wallpaper with the mark and name.
+
+## Match the light icon and wallpapers
+
+Apply the same icy-blue background to the launcher icon and both wallpapers.
