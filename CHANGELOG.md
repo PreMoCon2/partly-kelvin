@@ -5,3 +5,7 @@ These milestones follow the order in which the project was made. The artwork ent
 ## Add the first Partly Kelvin logo
 
 Save the first brand concept, a yellow sun and navy cloud with a transparent Kelvin K.
+
+## Introduce the thermometer K wordmark
+
+Add the approved cobalt-and-orange thermometer K and Partly Kelvin wordmark.
