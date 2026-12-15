@@ -1,0 +1,7 @@
+# Partly Kelvin project history
+
+These milestones follow the order in which the project was made. The artwork entries use the original saved files. The first Android build and the launch-screen adjustment were reconstructed from the recorded source and changes. Git tags mark these recovered source checkpoints.
+
+## Add the first Partly Kelvin logo
+
+Save the first brand concept, a yellow sun and navy cloud with a transparent Kelvin K.
