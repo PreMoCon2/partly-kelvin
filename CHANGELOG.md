@@ -17,3 +17,7 @@ Export the standalone thermometer K, a 4K desktop wallpaper, and a tall phone wa
 ## Match the light icon and wallpapers
 
 Apply the same icy-blue background to the launcher icon and both wallpapers.
+
+## Center the 4K desktop wallpaper
+
+Stack the thermometer K above the centered wordmark and balance the blue and orange curves along the bottom.
