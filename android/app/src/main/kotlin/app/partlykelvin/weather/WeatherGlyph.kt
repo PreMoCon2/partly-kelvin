@@ -1,30 +1,28 @@
 package app.partlykelvin.weather
 
 import android.annotation.SuppressLint
-import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.view.View
 
 @SuppressLint("ViewConstructor") // Constructed in code with its screen dependencies.
-internal class WeatherGlyph(
-    context: Context?,
-    private val code: Int,
-    private val daylight: Boolean
-) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val path = Path()
+internal class WeatherGlyph(ui: Ui?, private val code: Int, private val daylight: Boolean) :
+    View(ui!!.context) {
+    private val paint: Paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path: Path = Path()
+    private val rainColor: Int
 
     init {
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        rainColor = ui!!.accent
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO)
     }
 
-    override fun onDraw(canvas: Canvas) {
+    protected override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val scale: Float = minOf(width, height) / 96f
+        var scale: Float = minOf(getWidth(), getHeight()) / 96f
         canvas.save()
-        canvas.translate((width - 96 * scale) / 2, (height - 96 * scale) / 2)
+        canvas.translate((getWidth() - 96 * scale) / 2, (getHeight() - 96 * scale) / 2)
         canvas.scale(scale, scale)
         if (code == 0 || code == 1) {
             sunOrMoon(canvas, 48f, 46f, 20f, code == 0)
@@ -51,7 +49,7 @@ internal class WeatherGlyph(
             path.lineTo(59f, 58f)
             path.close()
             canvas.drawPath(path, paint)
-        } else if (code >= 71 && code <= 77 || code == 85 || code == 86) {
+        } else if ((code >= 71 && code <= 77) || (code == 85) || (code == 86)) {
             cloud(canvas, -10f)
             fill(OUTLINE)
             canvas.drawCircle(30f, 71f, 3.5f, paint)
@@ -59,7 +57,7 @@ internal class WeatherGlyph(
             canvas.drawCircle(68f, 70f, 3.5f, paint)
         } else {
             cloud(canvas, -10f)
-            stroke(Ui.BLUE, 4f)
+            stroke(rainColor, 4f)
             canvas.drawLine(34f, 67f, 29f, 77f, paint)
             canvas.drawLine(51f, 71f, 46f, 81f, paint)
             canvas.drawLine(68f, 67f, 63f, 77f, paint)
@@ -102,9 +100,9 @@ internal class WeatherGlyph(
         if (rays) {
             stroke(SUN, 3.6f)
             for (index in 0..7) {
-                val angle = Math.PI * index / 4
-                val dx = kotlin.math.cos(angle).toFloat()
-                val dy = kotlin.math.sin(angle).toFloat()
+                var angle: Double = Math.PI * index / 4
+                var dx: Float = kotlin.math.cos(angle).toFloat()
+                var dy: Float = kotlin.math.sin(angle).toFloat()
                 canvas.drawLine(
                     x + dx * (radius + 5), y + dy * (radius + 5),
                     x + dx * (radius + 10), y + dy * (radius + 10), paint
@@ -114,21 +112,21 @@ internal class WeatherGlyph(
     }
 
     private fun fill(color: Int) {
-        paint.color = color
-        paint.style = Paint.Style.FILL
+        paint.setColor(color)
+        paint.setStyle(Paint.Style.FILL)
     }
 
     private fun stroke(color: Int, width: Float) {
-        paint.color = color
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = width
-        paint.strokeCap = Paint.Cap.ROUND
-        paint.strokeJoin = Paint.Join.ROUND
+        paint.setColor(color)
+        paint.setStyle(Paint.Style.STROKE)
+        paint.setStrokeWidth(width)
+        paint.setStrokeCap(Paint.Cap.ROUND)
+        paint.setStrokeJoin(Paint.Join.ROUND)
     }
 
     companion object {
-        private const val SUN = -0x5cb8
-        private const val CLOUD = -0x261901
-        private const val OUTLINE = -0xaf9144
+        private val SUN: Int = -0x5cb8
+        private val CLOUD: Int = -0x261901
+        private val OUTLINE: Int = -0xaf9144
     }
 }

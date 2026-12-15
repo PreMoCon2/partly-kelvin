@@ -34,3 +34,11 @@ Stack the thermometer K above the centered wordmark and balance the blue and ora
 
 - Reconstructed the launch-screen adjustment from the recorded resource change.
 - Added 12% padding per side to the thermometer K Android displays before the branded splash.
+
+## v0.2.0 · Saved-city Home, Settings, and Dark mode
+
+- Open to a Home overview with a swipeable row of saved cities and their conditions.
+- Open a saved city forecast and return with Home or Android Back.
+- Add Settings for the Light and Dark themes, temperature units, and About.
+- Persist theme preferences and apply the dark logo to the app and launch screen.
+- Fetch compact current conditions for saved places together and keep readings available offline.

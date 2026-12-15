@@ -2,9 +2,12 @@ package app.partlykelvin.weather
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.SharedPreferences.Editor
+import app.partlykelvin.weather.Forecast.Now
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import java.util.function.Predicate
 import kotlin.Any
 import kotlin.Boolean
 import kotlin.Comparator
@@ -16,10 +19,13 @@ import kotlin.toString
 internal class WeatherStore(context: Context) {
     internal data class Cached(val forecast: Forecast, val loadedAt: Long, val airQuality: Int)
 
-    private val preferences: SharedPreferences =
-        context.getSharedPreferences("weather_preferences", Context.MODE_PRIVATE)
-    private val forecasts: SharedPreferences =
-        context.getSharedPreferences("weather_cache", Context.MODE_PRIVATE)
+    private val preferences: SharedPreferences
+    private val forecasts: SharedPreferences
+
+    init {
+        preferences = context.getSharedPreferences("weather_preferences", Context.MODE_PRIVATE)
+        forecasts = context.getSharedPreferences("weather_cache", Context.MODE_PRIVATE)
+    }
 
     fun unit(): TemperatureUnit {
         return TemperatureUnit.restore(preferences.getString("temperature_unit", ""))
@@ -29,11 +35,19 @@ internal class WeatherStore(context: Context) {
         preferences.edit().putString("temperature_unit", unit!!.name).apply()
     }
 
+    fun appearance(): Appearance {
+        return Appearance.restore(preferences.getString("appearance", ""))
+    }
+
+    fun saveAppearance(appearance: Appearance) {
+        preferences.edit().putString("appearance", appearance.name).apply()
+    }
+
     fun lastPlace(): Place? {
-        return try {
-            Place.fromJson(JSONObject(preferences.getString(LAST_PLACE, "").orEmpty()))
+        try {
+            return Place.fromJson(JSONObject(preferences.getString(LAST_PLACE, "").orEmpty()))
         } catch (exception: JSONException) {
-            null
+            return null
         }
     }
 
@@ -44,8 +58,8 @@ internal class WeatherStore(context: Context) {
             return
         }
         if (!place.isDevice) {
-            val recents = recents()
-            recents.removeIf { previous: Place? -> place.id == previous!!.id }
+            var recents: MutableList<Place?> = recents()
+            recents.removeIf(Predicate<Place?>({ previous: Place? -> (place.id == previous!!.id) }))
             recents.add(0, place)
             savePlaces(RECENTS, recents, 6)
         }
@@ -59,23 +73,30 @@ internal class WeatherStore(context: Context) {
         return places(FAVORITES)
     }
 
-    fun isFavorite(place: Place): Boolean {
-        return favorites().stream().anyMatch { saved: Place? -> saved!!.id == place.id }
+    fun isFavorite(place: Place?): Boolean {
+        return favorites().stream()
+            .anyMatch(Predicate<Place?>({ saved: Place? -> (saved!!.id == place!!.id) }))
     }
 
+    @kotlin.jvm.Synchronized
     fun toggleFavorite(place: Place): Boolean {
-        val favorites = favorites()
-        val removed = favorites.removeIf { saved: Place? -> saved!!.id == place.id }
+        var favorites: MutableList<Place?> = favorites()
+        var removed: Boolean =
+            favorites.removeIf(Predicate<Place?>({ saved: Place? -> (saved!!.id == place.id) }))
         if (!removed) {
             favorites.add(0, place)
         }
         savePlaces(FAVORITES, favorites, 20)
+        if (removed) {
+            forecasts.edit().remove("overview:" + place.id).apply()
+        }
         return !removed
     }
 
     fun cached(place: Place?): Cached? {
         try {
-            val saved = JSONObject(forecasts.getString(CACHE_PREFIX + place!!.cacheKey(), "").orEmpty())
+            var saved: JSONObject =
+                JSONObject(forecasts.getString(CACHE_PREFIX + place!!.cacheKey(), "").orEmpty())
             return Cached(
                 Forecast.fromJson(saved.getJSONObject("forecast")),
                 saved.getLong("loadedAt"), saved.optInt("airQuality", -1)
@@ -85,9 +106,41 @@ internal class WeatherStore(context: Context) {
         }
     }
 
+    fun overview(place: Place?): CityWeather? {
+        var preview: CityWeather? =
+            CityWeather.restore(forecasts.getString("overview:" + place!!.id, ""))
+        var detail: Cached? = cached(place)
+        if (detail != null && (preview == null || detail.loadedAt > preview.updatedAt)) {
+            var now: Now = detail.forecast.now
+            return CityWeather(now.temperature, now.code, now.daylight, detail.loadedAt)
+        }
+        return preview
+    }
+
+    @kotlin.jvm.Synchronized
+    fun saveOverviews(overviews: Map<String, CityWeather>) {
+        var editor: Editor = forecasts.edit()
+        for (place: Place? in favorites()) {
+            var current: CityWeather? = overviews.get(place!!.id)
+            if (current == null) {
+                continue
+            }
+            var key: String? = "overview:" + place.id
+            var previous: CityWeather? = CityWeather.restore(forecasts.getString(key, ""))
+            if (previous == null || current.updatedAt >= previous.updatedAt) {
+                try {
+                    editor.putString(key, current.toJson().toString())
+                } catch (ignored: JSONException) {
+                    // A partial provider reply can be retried without damaging a saved city.
+                }
+            }
+        }
+        editor.apply()
+    }
+
     @kotlin.jvm.Synchronized
     fun save(place: Place?, payload: JSONObject?, loadedAt: Long, airQuality: Int) {
-        val key = CACHE_PREFIX + place!!.cacheKey()
+        var key: String? = CACHE_PREFIX + place!!.cacheKey()
         if (loadedAt < cachedAt(forecasts.getString(key, ""))) {
             return
         }
@@ -104,33 +157,32 @@ internal class WeatherStore(context: Context) {
     }
 
     private fun removeOldForecasts() {
-        val all = forecasts.all
-        val cacheKeys: MutableList<String> = ArrayList()
-        for (key in all.keys) {
+        var all: Map<String, *> = forecasts.getAll()
+        val cacheKeys = mutableListOf<String>()
+        for (key: String in all.keys) {
             if (key.startsWith(CACHE_PREFIX)) {
                 cacheKeys.add(key)
             }
         }
-        cacheKeys.sortWith(Comparator<String> { left: String, right: String ->
+        cacheKeys.sortWith(Comparator<String>({ left: String, right: String ->
             java.lang.Long.compare(
-                cachedAt(
-                    all[right]
-                ), cachedAt(all[left])
+                cachedAt(all.get(right)),
+                cachedAt(all.get(left))
             )
-        })
-        val editor = forecasts.edit()
+        }))
+        var editor: Editor = forecasts.edit()
         for (index in CACHE_LIMIT until cacheKeys.size) {
-            editor.remove(cacheKeys[index])
+            editor.remove(cacheKeys.get(index))
         }
         editor.apply()
     }
 
     private fun places(key: String): MutableList<Place?> {
-        val places: MutableList<Place?> = ArrayList()
+        var places: MutableList<Place?> = ArrayList<Place?>()
         try {
-            val saved = JSONArray(preferences.getString(key, "[]"))
+            var saved: JSONArray = JSONArray(preferences.getString(key, "[]").orEmpty())
             for (index in 0 until saved.length()) {
-                val item = saved.optJSONObject(index)
+                var item: JSONObject? = saved.optJSONObject(index)
                 if (item != null) {
                     places.add(Place.fromJson(item))
                 }
@@ -142,10 +194,10 @@ internal class WeatherStore(context: Context) {
     }
 
     private fun savePlaces(key: String, places: List<Place?>, limit: Int) {
-        val saved = JSONArray()
+        var saved: JSONArray = JSONArray()
         for (index in 0 until minOf(places.size, limit)) {
             try {
-                saved.put(places[index]!!.toJson())
+                saved.put(places.get(index)!!.toJson())
             } catch (ignored: JSONException) {
                 // Skip an invalid coordinate.
             }
@@ -154,17 +206,17 @@ internal class WeatherStore(context: Context) {
     }
 
     companion object {
-        private const val CACHE_LIMIT = 6
-        private const val CACHE_PREFIX = "forecast:"
-        private const val LAST_PLACE = "last_place"
-        private const val FAVORITES = "favorites"
-        private const val RECENTS = "recents"
+        private val CACHE_LIMIT: Int = 6
+        private val CACHE_PREFIX: String = "forecast:"
+        private val LAST_PLACE: String = "last_place"
+        private val FAVORITES: String = "favorites"
+        private val RECENTS: String = "recents"
 
         private fun cachedAt(saved: Any?): Long {
-            return try {
-                JSONObject(saved.toString()).optLong("loadedAt")
+            try {
+                return JSONObject(saved.toString()).optLong("loadedAt")
             } catch (exception: JSONException) {
-                0
+                return 0
             }
         }
     }

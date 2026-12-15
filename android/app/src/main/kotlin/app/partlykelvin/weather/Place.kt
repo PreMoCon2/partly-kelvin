@@ -11,10 +11,12 @@ internal data class Place(
     val longitude: Double
 ) {
     val isDevice: Boolean
-        get() = id == "device"
+        get() {
+            return (id == "device")
+        }
 
     fun cacheKey(): String {
-        return if (isDevice) String.format(
+        return if (this.isDevice) String.format(
             Locale.ROOT,
             "device:%.2f,%.2f",
             latitude,
@@ -35,16 +37,17 @@ internal data class Place(
     companion object {
         @kotlin.Throws(JSONException::class)
         fun fromSearch(result: JSONObject): Place {
-            val name = result.getString("name")
-            val region = result.optString("admin1")
-            val country = result.optString("country")
-            val subtitle =
-                if (region.trim { it <= ' ' }.isEmpty() || region.equals(name, ignoreCase = true)
-                    || region.equals(country, ignoreCase = true)
-                ) country else region + (if (country.trim { it <= ' ' }
-                        .isEmpty()) "" else ", $country")
-            val latitude = result.getDouble("latitude")
-            val longitude = result.getDouble("longitude")
+            var name: String = result.getString("name")
+            var region: String = result.optString("admin1")
+            var country: String = result.optString("country")
+            var subtitle: String =
+                if ((region.trim({ it <= ' ' }).isEmpty() || region.equals(name, ignoreCase = true)
+                            || region.equals(country, ignoreCase = true))
+                ) country else region + (if (country.trim({ it <= ' ' })
+                        .isEmpty()
+                ) "" else ", " + country)
+            var latitude: Double = result.getDouble("latitude")
+            var longitude: Double = result.getDouble("longitude")
             return Place("geo:" + result.getLong("id"), name, subtitle, latitude, longitude)
         }
 

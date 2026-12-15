@@ -2,11 +2,12 @@ package app.partlykelvin.weather
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
+import android.app.UiModeManager
 import android.content.ActivityNotFoundException
-import android.content.DialogInterface
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.PackageManager.NameNotFoundException
+import android.graphics.Insets
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -15,155 +16,342 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.MenuItem
 import android.view.View
+import android.view.View.OnApplyWindowInsetsListener
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.widget.FrameLayout
 import android.widget.PopupMenu
+import android.widget.ScrollView
 import android.widget.Toast
-import app.partlykelvin.weather.HomeScreen.Actions
-import app.partlykelvin.weather.WeatherStore.Cached
-import org.json.JSONObject
-import java.io.IOException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import java.util.concurrent.Future
-import java.util.concurrent.TimeUnit
+import java.util.function.Consumer
 
 class MainActivity : Activity() {
-    private val main = Handler(Looper.getMainLooper())
-    private val weatherWorkers: ExecutorService = Executors.newFixedThreadPool(2)
+    private enum class Page {
+        HOME, FORECAST, SETTINGS, ABOUT
+    }
+
+    private val main: Handler = Handler(Looper.getMainLooper())
+    private val weatherWorkers: ExecutorService = Executors.newFixedThreadPool(3)
     private val searchWorker: ExecutorService = Executors.newSingleThreadExecutor()
-    private val client = WeatherClient()
+    private val client: WeatherClient = WeatherClient()
 
     private lateinit var ui: Ui
     private var root: FrameLayout? = null
     private var store: WeatherStore? = null
     private var location: DeviceLocation? = null
+    private var appearance: Appearance? = null
     private lateinit var unit: TemperatureUnit
-    private var place: Place? = null
-    private var weather: Cached? = null
-    private var home: HomeScreen? = null
-    private var search: PlaceSearch? = null
+    private var forecast: ForecastSession? = null
+    private var savedCities: SavedCitiesSession? = null
 
-    private var starting = true
-    private var loading = false
-    private var locating = false
-    private var forecastError: String? = null
+    private var page: Page = Page.HOME
+    private var aboutParent: Page = Page.SETTINGS
+    private var content: ScrollView? = null
+    private var search: PlaceSearch? = null
+    private var starting: Boolean = true
+    private var locating: Boolean = false
     private var locationMessage: String? = null
-    private var forecastVersion = 0
-    private var scrollY = 0
-    private var activeForecast: Future<*>? = null
+    private var homeScroll: Int = 0
+    private var cityScroll: Int = 0
+    private var forecastScroll: Int = 0
 
     public override fun onCreate(state: Bundle?) {
-        setTheme(R.style.Theme_PartlyKelvin)
-        super.onCreate(state)
-        ui = Ui(this)
         store = WeatherStore(this)
-        location = DeviceLocation(this)
+        appearance = store!!.appearance()
+        setTheme(if (appearance!!.isDark) R.style.Theme_PartlyKelvin_Dark else R.style.Theme_PartlyKelvin)
+        super.onCreate(state)
+        applyLaunchTheme()
+        ui = Ui(this, appearance)
         unit = store!!.unit()
+        location = DeviceLocation(this)
+        forecast = ForecastSession(
+            client,
+            store!!,
+            main,
+            weatherWorkers,
+            Runnable({ update(Page.FORECAST) })
+        )
+        savedCities = SavedCitiesSession(
+            store!!,
+            client,
+            main,
+            weatherWorkers,
+            Runnable({ update(Page.HOME) })
+        )
+
         root = FrameLayout(this)
-        root!!.setBackgroundColor(Ui.ICE)
+        root!!.setBackgroundColor(ui.background)
         configureInsets()
         setContentView(root)
+
         if (state == null) {
             root!!.addView(BrandSplash(this, ui))
-            main.postDelayed({ this.finishLaunch() }, 480)
+            main.postDelayed(Runnable({
+                starting = false
+                showHome()
+            }), 480)
         } else {
-            finishLaunch()
+            starting = false
+            page = Page.valueOf(state.getString(DESTINATION, Page.HOME.name))
+            aboutParent = Page.valueOf(state.getString(ABOUT_PARENT, Page.SETTINGS.name))
+            homeScroll = state.getInt("home_scroll")
+            cityScroll = state.getInt("city_scroll")
+            forecastScroll = state.getInt("forecast_scroll")
+            restorePage()
+        }
+    }
+
+    private fun restorePage() {
+        if (page == Page.FORECAST || (page == Page.ABOUT && aboutParent == Page.FORECAST)) {
+            var last: Place? = store!!.lastPlace()
+            if (last != null) {
+                forecast!!.select(last, false)
+            } else if (page == Page.FORECAST) {
+                page = Page.HOME
+            } else {
+                aboutParent = Page.HOME
+            }
+        }
+        render()
+    }
+
+    private fun applyLaunchTheme() {
+        if (Build.VERSION.SDK_INT >= 31) {
+            var manager: UiModeManager? = getSystemService<UiModeManager>(UiModeManager::class.java)
+            if (manager != null) {
+                manager.setApplicationNightMode(
+                    if (appearance!!.isDark
+                    ) UiModeManager.MODE_NIGHT_YES else UiModeManager.MODE_NIGHT_NO
+                )
+            }
         }
     }
 
     private fun configureInsets() {
         if (Build.VERSION.SDK_INT >= 29) {
-            window.isNavigationBarContrastEnforced = false
+            getWindow().setNavigationBarContrastEnforced(false)
         }
         if (Build.VERSION.SDK_INT >= 30) {
-            window.setDecorFitsSystemWindows(false)
-            val controller = window.insetsController
+            getWindow().setDecorFitsSystemWindows(false)
+            var controller: WindowInsetsController? = getWindow().getInsetsController()
             if (controller != null) {
-                val lightBars = (WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                var lightBars: Int = (WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                         or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
-                controller.setSystemBarsAppearance(lightBars, lightBars)
+                controller.setSystemBarsAppearance(
+                    if (appearance!!.isDark) 0 else lightBars,
+                    lightBars
+                )
             }
-            root!!.setOnApplyWindowInsetsListener { view: View, insets: WindowInsets ->
-                val bars = insets.getInsets(
+            root!!.setOnApplyWindowInsetsListener(OnApplyWindowInsetsListener({ view: View, insets: WindowInsets ->
+                var bars: Insets = insets.getInsets(
                     WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
                 )
-                val ime = insets.getInsets(WindowInsets.Type.ime())
+                var ime: Insets = insets.getInsets(WindowInsets.Type.ime())
                 view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
                 insets
-            }
+            }))
         } else {
-            window.decorView.systemUiVisibility =
+            var lightBars: Int =
                 View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            getWindow().getDecorView()
+                .setSystemUiVisibility(if (appearance!!.isDark) 0 else lightBars)
         }
     }
 
-    private fun finishLaunch() {
-        starting = false
-        val saved = store!!.lastPlace()
-        if (saved == null) {
-            renderHome()
-        } else {
-            select(saved, false, false)
-            if (saved.isDevice) {
-                findLocation(false, false)
-            }
-        }
-    }
-
-    override fun onResume() {
+    protected override fun onResume() {
         super.onResume()
-        if (!starting && place != null && !loading && !locating && weather != null && !isFresh) {
-            if (place!!.isDevice && checkSelfPermission(LOCATION_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
-                findLocation(false, false)
-            } else {
-                loadForecast(place)
-            }
-        }
-    }
-
-    private fun renderHome() {
-        if (starting || search != null || isDestroyed) {
+        if (starting || search != null) {
             return
         }
-        if (home != null) {
-            scrollY = home!!.scrollY
+        if (page == Page.HOME) {
+            savedCities!!.refresh(false)
+        } else if (((page == Page.FORECAST) && (forecast!!.place() != null) && !forecast!!.loading()
+                    && (forecast!!.weather() != null) && !forecast!!.isFresh && !locating)
+        ) {
+            if (forecast!!.place()!!.isDevice && hasLocationPermission()) {
+                findLocation(false, false)
+            } else {
+                forecast!!.refresh()
+            }
         }
-        root!!.removeAllViews()
-        val starred = place != null && store!!.isFavorite(place!!)
-        val state = HomeScreen.State(
-            place, weather, unit, starred, locating,
-            loading, locationMessage, forecastError
-        )
-        val actions = Actions(
-            { this.openSearch() },
-            { findLocation(true, true) }, { this.refresh() }, { this.toggleFavorite() },
-            { anchor: View -> this.showUnits(anchor) }, { this.showCredits() })
-        home = HomeScreen(ui, state, actions)
-        root!!.addView(home, FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH))
-        val visible = home!!
-        val restore = scrollY
-        visible.post { visible.scrollTo(0, restore) }
     }
 
-    private fun openSearch() {
+    private fun update(affected: Page) {
+        if ((page == affected) && (search == null) && !isDestroyed()) {
+            render()
+        }
+    }
+
+    private fun render() {
+        if (starting || (search != null) || isDestroyed()) {
+            return
+        }
+        rememberScroll()
+        root!!.removeAllViews()
+        content = when (page) {
+            Page.HOME -> homeView()
+            Page.FORECAST -> forecastView()
+            Page.SETTINGS -> SettingsScreen.create(ui,
+                appearance,
+                unit,
+                Consumer<Appearance>({ next: Appearance -> this.chooseTheme(next) }),
+                Consumer<View>({ anchor: View -> this.showUnits(anchor) }),
+                Runnable({ this.showHome() }),
+                Runnable({ showAbout(Page.SETTINGS) })
+            )
+
+            Page.ABOUT -> SettingsScreen.about(ui,
+                versionName(),
+                aboutBackLabel(),
+                Runnable({ this.returnFromAbout() }),
+                Consumer<String>({ url: String -> this.openSource(url) })
+            )
+        }
+        root!!.addView(content, FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH))
+        var current: ScrollView? = content
+        var offset: Int = when (page) {
+            Page.HOME -> homeScroll
+            Page.FORECAST -> forecastScroll
+            else -> 0
+        }
+        if (current is HomeScreen) {
+            current.scrollCitiesTo(cityScroll)
+        }
+        current!!.post(Runnable({ current.scrollTo(0, offset) }))
+    }
+
+    private fun homeView(): HomeScreen {
+        var state: HomeScreen.State = HomeScreen.State(
+            savedCities!!.cards(), unit, locating,
+            savedCities!!.loading(), savedCities!!.status(), locationMessage
+        )
+        var actions: HomeScreen.Actions = HomeScreen.Actions(Runnable({ this.showSettings() }),
+            Runnable({ openSearch(true) }),
+            Runnable({ openSearch(false) }),
+            Runnable({ findLocation(true, true) }),
+            Runnable({ savedCities!!.refresh(true) }),
+            Runnable({ showAbout(Page.HOME) }),
+            Consumer<Place?>({ city: Place? -> openForecast(city, false, true) })
+        )
+        return HomeScreen(ui, state, actions)
+    }
+
+    private fun forecastView(): ForecastScreen {
+        var place: Place? = forecast!!.place()
+        var state: ForecastScreen.State = ForecastScreen.State(
+            place,
+            forecast!!.weather(),
+            unit,
+            store!!.isFavorite(place),
+            locating,
+            forecast!!.loading(),
+            locationMessage,
+            forecast!!.error()
+        )
+        var actions: ForecastScreen.Actions = ForecastScreen.Actions(Runnable({ this.showHome() }),
+            Runnable({ openSearch(true) }),
+            Runnable({ findLocation(true, true) }),
+            Runnable({ this.refreshForecast() }),
+            Runnable({ this.toggleFavorite() }),
+            Consumer<View>({ anchor: View -> this.showUnits(anchor) }),
+            Runnable({ showAbout(Page.FORECAST) })
+        )
+        return ForecastScreen(ui, state, actions)
+    }
+
+    private fun rememberScroll() {
+        when (val current = content) {
+            is HomeScreen -> {
+                homeScroll = current.scrollY
+                cityScroll = current.citiesScrollX()
+            }
+            is ForecastScreen -> forecastScroll = current.scrollY
+        }
+    }
+
+    private fun showHome() {
+        dismissSearch()
+        location!!.cancel()
+        locating = false
+        locationMessage = null
+        forecast!!.cancel()
+        page = Page.HOME
+        render()
+        savedCities!!.refresh(false)
+    }
+
+    private fun showSettings() {
+        location!!.cancel()
+        locating = false
+        page = Page.SETTINGS
+        render()
+    }
+
+    private fun openForecast(city: Place?, force: Boolean, resetScroll: Boolean) {
+        dismissSearch()
+        location!!.cancel()
+        locating = false
+        locationMessage = null
+        if (resetScroll) {
+            rememberScroll()
+            content = null
+            forecastScroll = 0
+        }
+        page = Page.FORECAST
+        forecast!!.select(city, force)
+    }
+
+    private fun chooseTheme(next: Appearance) {
+        if (next != appearance) {
+            store!!.saveAppearance(next)
+            recreate()
+        }
+    }
+
+    private fun showAbout(parent: Page) {
+        location!!.cancel()
+        locating = false
+        aboutParent = parent
+        page = Page.ABOUT
+        render()
+    }
+
+    private fun aboutBackLabel(): String {
+        return when (aboutParent) {
+            Page.FORECAST -> "Forecast"
+            Page.SETTINGS -> "Settings"
+            else -> "Home"
+        }
+    }
+
+    private fun returnFromAbout() {
+        if (aboutParent == Page.HOME || (aboutParent == Page.FORECAST && forecast!!.place() == null)) {
+            showHome()
+        } else {
+            page = aboutParent
+            render()
+        }
+    }
+
+    private fun openSearch(focusSearch: Boolean) {
         if (search != null) {
             return
         }
-        if (home != null) {
-            scrollY = home!!.scrollY
-            home = null
-        }
+        location!!.cancel()
+        locating = false
+        rememberScroll()
+        content = null
         root!!.removeAllViews()
-        search = PlaceSearch(ui, store, client, searchWorker, { selected: Place? ->
-            dismissSearch()
-            select(selected, false, true)
-        }, { this.closeSearch() }, {
-            closeSearch()
-            findLocation(true, true)
-        })
-        val width = resources.configuration.screenWidthDp
+        search = PlaceSearch(ui, store, client, searchWorker,
+            Consumer<Place?>({ selected: Place? -> openForecast(selected, false, true) }),
+            Runnable({ this.closeSearch() }), Runnable({
+                closeSearch()
+                findLocation(true, true)
+            }), focusSearch
+        )
+        var width: Int = getResources().getConfiguration().screenWidthDp
         root!!.addView(
             search, FrameLayout.LayoutParams(
                 if (width > 645) ui.dp(645f) else Ui.MATCH,
@@ -174,7 +362,7 @@ class MainActivity : Activity() {
 
     private fun closeSearch() {
         dismissSearch()
-        renderHome()
+        render()
     }
 
     private fun dismissSearch() {
@@ -185,220 +373,139 @@ class MainActivity : Activity() {
     }
 
     private fun toggleFavorite() {
-        if (place != null && !place!!.isDevice) {
-            val saved = store!!.toggleFavorite(place!!)
-            Toast.makeText(this, if (saved) "Place saved" else "Place removed", Toast.LENGTH_SHORT)
+        var place: Place? = forecast!!.place()
+        if (place != null && !place.isDevice) {
+            var saved: Boolean = store!!.toggleFavorite(place)
+            Toast.makeText(this, if (saved) "City saved" else "City removed", Toast.LENGTH_SHORT)
                 .show()
-            renderHome()
+            render()
         }
     }
 
     private fun showUnits(anchor: View) {
-        val popup = PopupMenu(this, anchor)
-        val units: Array<TemperatureUnit> = TemperatureUnit.entries.toTypedArray()
+        var popup: PopupMenu = PopupMenu(this, anchor)
+        var units: Array<TemperatureUnit> = TemperatureUnit.entries.toTypedArray()
         for (index in units.indices) {
-            val option = units[index]
-            popup.menu.add(1, index, index, option.title + " (" + option.symbol + ")")
+            var option: TemperatureUnit = units.get(index)
+            popup.getMenu().add(1, index, index, option.title + " (" + option.symbol + ")")
                 .setCheckable(true).setChecked(unit == option)
         }
-        popup.menu.setGroupCheckable(1, true, true)
-        popup.setOnMenuItemClickListener { item: MenuItem ->
-            unit = units[item.itemId]
+        popup.getMenu().setGroupCheckable(1, true, true)
+        popup.setOnMenuItemClickListener(PopupMenu.OnMenuItemClickListener({ item: MenuItem ->
+            unit = units.get(item.getItemId())
             store!!.saveUnit(unit)
-            renderHome()
+            render()
             true
-        }
+        }))
         popup.show()
     }
 
-    private fun showCredits() {
-        AlertDialog.Builder(this)
-            .setTitle("Weather data sources")
-            .setItems(
-                arrayOf(
-                    "Forecasts · Open-Meteo", "Place search · GeoNames",
-                    "Air quality · CAMS and Open-Meteo"
-                )
-            ) { dialog: DialogInterface?, choice: Int ->
-                val links = arrayOf(
-                    "https://open-meteo.com/", "https://www.geonames.org/",
-                    "https://open-meteo.com/en/docs/air-quality-api"
-                )
-                try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(links[choice])))
-                } catch (exception: ActivityNotFoundException) {
-                    Toast.makeText(this, links[choice], Toast.LENGTH_LONG).show()
-                }
-            }
-            .setNegativeButton("Close", null)
-            .show()
-    }
-
-    private fun select(selected: Place?, force: Boolean, resetScroll: Boolean) {
-        location!!.cancel()
-        locating = false
-        locationMessage = null
-        forecastError = null
-        if (resetScroll) {
-            home = null
-            scrollY = 0
-        }
-        val changed = place == null || selected!!.cacheKey() != place!!.cacheKey()
-        place = selected
-        store!!.select(selected)
-        if (changed) {
-            weather = store!!.cached(selected)
-        }
-        if (!changed && loading && !force) {
-            renderHome()
-        } else if (!force && isFresh) {
-            if (changed) {
-                cancelForecast()
-            }
-            renderHome()
-        } else {
-            loadForecast(selected)
+    private fun versionName(): String? {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName
+        } catch (exception: NameNotFoundException) {
+            return ""
         }
     }
 
-    private val isFresh: Boolean
-        get() = weather != null && System.currentTimeMillis() - weather!!.loadedAt < FORECAST_FRESHNESS
-
-    private fun refresh() {
-        if (place == null || loading) {
-            return
+    private fun openSource(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (exception: ActivityNotFoundException) {
+            Toast.makeText(this, url, Toast.LENGTH_LONG).show()
         }
-        if (place!!.isDevice) {
-            if (checkSelfPermission(LOCATION_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
+    }
+
+    private fun refreshForecast() {
+        var place: Place? = forecast!!.place()
+        if (place != null && !forecast!!.loading()) {
+            if (place.isDevice && hasLocationPermission()) {
                 findLocation(true, true)
             } else {
-                loadForecast(place)
-            }
-        } else {
-            loadForecast(place)
-        }
-    }
-
-    private fun loadForecast(selected: Place?) {
-        cancelForecast()
-        val request = forecastVersion
-        loading = true
-        forecastError = null
-        renderHome()
-        activeForecast = weatherWorkers.submit {
-            try {
-                val payload = client.forecast(selected)
-                val fresh: Forecast = Forecast.fromJson(payload)
-                val loadedAt = System.currentTimeMillis()
-                if (Thread.currentThread().isInterrupted) {
-                    return@submit
-                }
-                store!!.save(selected, payload, loadedAt, -1)
-                main.post { showForecast(request, Cached(fresh, loadedAt, -1)) }
-                loadAirQuality(request, selected, payload, fresh, loadedAt)
-            } catch (exception: Exception) {
-                main.post {
-                    if (request == forecastVersion) {
-                        loading = false
-                        forecastError = if (exception is IOException
-                        ) "Check your connection and try again."
-                        else "The weather service returned an incomplete forecast. Try again shortly."
-                        renderHome()
-                    }
-                }
+                forecast!!.refresh()
             }
         }
     }
 
-    private fun loadAirQuality(
-        request: Int,
-        selected: Place?,
-        payload: JSONObject?,
-        fresh: Forecast,
-        loadedAt: Long
-    ) {
-        try {
-            val quality = client.airQuality(selected)
-            if (quality >= 0 && !Thread.currentThread().isInterrupted) {
-                store!!.save(selected, payload, loadedAt, quality)
-                main.post { showForecast(request, Cached(fresh, loadedAt, quality)) }
-            }
-        } catch (ignored: Exception) {
-            // The forecast remains available when the air-quality endpoint is down.
-        }
-    }
-
-    private fun showForecast(request: Int, result: Cached) {
-        if (request == forecastVersion) {
-            weather = result
-            loading = false
-            forecastError = null
-            renderHome()
-        }
-    }
-
-    private fun cancelForecast() {
-        forecastVersion++
-        loading = false
-        if (activeForecast != null) {
-            activeForecast!!.cancel(true)
-        }
+    private fun hasLocationPermission(): Boolean {
+        return checkSelfPermission(LOCATION_PERMISSION) == PackageManager.PERMISSION_GRANTED
     }
 
     private fun findLocation(ask: Boolean, force: Boolean) {
         if (locating) {
             return
         }
-        if (checkSelfPermission(LOCATION_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
+        if (!hasLocationPermission()) {
             if (ask) {
-                requestPermissions(arrayOf(LOCATION_PERMISSION), LOCATION_REQUEST)
+                requestPermissions(arrayOf<String>(LOCATION_PERMISSION), LOCATION_REQUEST)
             }
             return
         }
         locating = true
         locationMessage = null
-        renderHome()
-        location!!.find({ result: Place? -> select(result, force, force) }, {
+        render()
+        location!!.find(Consumer<Place?>({ result: Place? ->
+            openForecast(
+                result,
+                force,
+                page == Page.HOME
+            )
+        }), Runnable({
             locating = false
             if (force) {
                 locationMessage =
                     "Location is unavailable. Check location settings or search for a city."
             }
-            if (place != null && place!!.isDevice && force) {
-                loadForecast(place)
+            if (page == Page.FORECAST && forecast!!.place()!!.isDevice) {
+                forecast!!.refresh()
             } else {
-                renderHome()
+                render()
             }
-        })
+        }))
     }
 
-    override fun onRequestPermissionsResult(
+    public override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<String>,
         grants: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grants)
         if (requestCode == LOCATION_REQUEST) {
-            if (grants.size > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) {
+            if (grants.size > 0 && grants.get(0) == PackageManager.PERMISSION_GRANTED) {
                 findLocation(false, true)
             } else {
                 locationMessage = "Search for a city to see its forecast."
-                renderHome()
+                render()
             }
         }
     }
 
-    override fun onBackPressed() {
+    public override fun onBackPressed() {
         if (search != null) {
             closeSearch()
-        } else {
-            super.onBackPressed()
+            return
+        }
+        when (page) {
+            Page.HOME -> super.onBackPressed()
+            Page.FORECAST, Page.SETTINGS -> showHome()
+            Page.ABOUT -> returnFromAbout()
         }
     }
 
-    override fun onDestroy() {
+    protected override fun onSaveInstanceState(state: Bundle) {
+        rememberScroll()
+        state.putString(DESTINATION, page.name)
+        state.putString(ABOUT_PARENT, aboutParent.name)
+        state.putInt("home_scroll", homeScroll)
+        state.putInt("city_scroll", cityScroll)
+        state.putInt("forecast_scroll", forecastScroll)
+        super.onSaveInstanceState(state)
+    }
+
+    protected override fun onDestroy() {
         dismissSearch()
-        cancelForecast()
+        forecast!!.cancel()
+        savedCities!!.close()
         location!!.cancel()
         main.removeCallbacksAndMessages(null)
         searchWorker.shutdownNow()
@@ -407,8 +514,9 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        private const val LOCATION_PERMISSION = Manifest.permission.ACCESS_COARSE_LOCATION
-        private val FORECAST_FRESHNESS = TimeUnit.MINUTES.toMillis(15)
-        private const val LOCATION_REQUEST = 42
+        private val LOCATION_PERMISSION: String = Manifest.permission.ACCESS_COARSE_LOCATION
+        private val LOCATION_REQUEST: Int = 42
+        private val DESTINATION: String = "destination"
+        private val ABOUT_PARENT: String = "about_parent"
     }
 }

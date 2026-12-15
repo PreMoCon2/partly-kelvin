@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="kelvin_navy">#111827</color>
+    <color name="kelvin_periwinkle">#9DB4FF</color>
+    <item type="color" name="kelvin_launch_surface">@color/kelvin_ice</item>
+    <item type="drawable" name="kelvin_themed_mark">@drawable/kelvin_mark</item>
+</resources>

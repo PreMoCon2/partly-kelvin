@@ -9,7 +9,6 @@ import android.text.InputFilter.LengthFilter
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -20,6 +19,7 @@ import android.widget.TextView
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Future
 import java.util.function.Consumer
+import java.util.function.Predicate
 
 @SuppressLint("ViewConstructor") // Constructed in code with its screen dependencies.
 internal class PlaceSearch(
@@ -29,52 +29,55 @@ internal class PlaceSearch(
     private val worker: ExecutorService,
     private val choose: Consumer<Place?>,
     back: Runnable,
-    nearby: Runnable
+    nearby: Runnable,
+    private val showRecent: Boolean
 ) : LinearLayout(ui!!.context) {
-    private val main = Handler(Looper.getMainLooper())
+    private val main: Handler = Handler(Looper.getMainLooper())
     private val input: EditText
     private val results: LinearLayout?
     private var pending: Runnable? = null
     private var active: Future<*>? = null
-    private var version = 0
-    private var closed = false
+    private var version: Int = 0
+    private var closed: Boolean = false
 
     init {
-        orientation = VERTICAL
+        setOrientation(VERTICAL)
         setPadding(ui!!.dp(16f), ui.dp(10f), ui.dp(16f), ui.dp(8f))
 
-        val header = ui.row()
-        header.addView(ui.button("Back", Ui.BLUE, Ui.ICE, back))
-        header.addView(ui.title("Places", 23f), ui.weight())
+        var header: LinearLayout? = ui.row()
+        header!!.addView(ui.button("Back", ui.accent, ui.background, back))
+        header.addView(ui.title(if (showRecent) "Places" else "Saved cities", 23f), ui.weight())
         addView(header, ui.block(0))
 
         input = EditText(ui.context)
-        input.isSingleLine = true
-        input.textSize = 16f
-        input.setTextColor(Ui.INK)
-        input.setHintTextColor(Ui.MUTED)
-        input.hint = "City or postal code"
-        input.imeOptions = EditorInfo.IME_ACTION_SEARCH
-        input.inputType = (InputType.TYPE_CLASS_TEXT
-                or InputType.TYPE_TEXT_FLAG_CAP_WORDS)
-        input.filters = arrayOf<InputFilter>(LengthFilter(85))
-        input.minHeight = ui.dp(53f)
+        input.setSingleLine(true)
+        input.setTextSize(16f)
+        input.setTextColor(ui.ink)
+        input.setHintTextColor(ui.muted)
+        input.setHint("City or postal code")
+        input.setImeOptions(EditorInfo.IME_ACTION_SEARCH)
+        input.setInputType(
+            (InputType.TYPE_CLASS_TEXT
+                    or InputType.TYPE_TEXT_FLAG_CAP_WORDS)
+        )
+        input.setFilters(arrayOf<InputFilter>(LengthFilter(85)))
+        input.setMinHeight(ui.dp(53f))
         input.setPadding(ui.dp(16f), ui.dp(8f), ui.dp(16f), ui.dp(8f))
-        input.background = ui.shape(Ui.WHITE, 18f, Ui.LINE)
+        input.setBackground(ui.shape(ui.surface, 18f, ui.line))
         addView(input, ui.block(8))
 
-        val scroll = ScrollView(ui.context)
-        scroll.isVerticalScrollBarEnabled = false
+        var scroll: ScrollView = ScrollView(ui.context)
+        scroll.setVerticalScrollBarEnabled(false)
         results = ui.column()
         results.setPadding(0, 0, 0, ui.dp(14f))
         scroll.addView(results, FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
-        val scrollParams = LayoutParams(Ui.MATCH, 0, 1f)
+        var scrollParams: LayoutParams = LayoutParams(Ui.MATCH, 0, 1f)
         scrollParams.topMargin = ui.dp(10f)
         addView(scroll, scrollParams)
         showSaved(nearby)
 
         input.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(
+            public override fun beforeTextChanged(
                 text: CharSequence,
                 start: Int,
                 count: Int,
@@ -82,26 +85,36 @@ internal class PlaceSearch(
             ) {
             }
 
-            override fun afterTextChanged(text: Editable) {}
-            override fun onTextChanged(text: CharSequence, start: Int, before: Int, count: Int) {
-                queue(text.toString().trim { it <= ' ' }, false, nearby)
+            public override fun afterTextChanged(text: Editable) {}
+            public override fun onTextChanged(
+                text: CharSequence,
+                start: Int,
+                before: Int,
+                count: Int
+            ) {
+                queue(text.toString().trim({ it <= ' ' }), false, nearby)
             }
         })
-        input.setOnEditorActionListener { view: TextView?, action: Int, event: KeyEvent? ->
+        input.setOnEditorActionListener { _, action, _ ->
             if (action == EditorInfo.IME_ACTION_SEARCH) {
                 queue(input.text.toString().trim { it <= ' ' }, true, nearby)
                 hideKeyboard()
-                return@setOnEditorActionListener true
+                true
+            } else {
+                false
             }
-            false
         }
-        input.requestFocus()
-        main.postDelayed({
-            val keyboard = keyboard()
-            if (!closed && keyboard != null) {
-                keyboard.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
-            }
-        }, 120)
+        if (!showRecent) {
+            isFocusableInTouchMode = true
+            requestFocus()
+        } else {
+            input.requestFocus()
+            main.postDelayed({
+                if (!closed) {
+                    keyboard()?.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+                }
+            }, 120L)
+        }
     }
 
     private fun queue(query: String, immediate: Boolean, nearby: Runnable) {
@@ -113,41 +126,38 @@ internal class PlaceSearch(
         results!!.removeAllViews()
         if (query.length < 2) {
             results.addView(
-                ui!!.text(
-                    "Enter at least two characters.",
-                    14f,
-                    Ui.MUTED,
-                    false
-                ), ui.block(8)
+                ui!!.text("Enter at least two characters.", 14f, ui.muted, false),
+                ui.block(8)
             )
             return
         }
-        results.addView(ui!!.text("Searching places…", 14f, Ui.MUTED, false), ui.block(8))
-        val request = version
-        pending = Runnable {
-            active = worker.submit {
+        results.addView(ui!!.text("Searching places…", 14f, ui.muted, false), ui.block(8))
+        var request: Int = version
+        pending = Runnable({
+            active = worker.submit(Runnable({
                 try {
-                    val places = client.search(query)
-                    main.post { showResults(request, query, places) }
+                    var places: List<Place?>? = client.search(query)
+                    main.post(Runnable({ showResults(request, query, places) }))
                 } catch (exception: Exception) {
-                    main.post {
+                    main.post(Runnable({
                         if (!closed && request == version) {
                             results.removeAllViews()
                             results.addView(
                                 ui.text(
                                     "Search is unavailable. Check your connection.",
-                                    14f, Ui.MUTED, false
+                                    14f, ui.muted, false
                                 ), ui.block(8)
                             )
-                            results.addView(ui.button(
-                                "Try again", Ui.BLUE, Ui.WHITE
-                            ) { queue(query, true, nearby) }, ui.block(8)
+                            results.addView(
+                                ui.button("Try again", ui.accent, ui.surface,
+                                    Runnable({ queue(query, true, nearby) })
+                                ), ui.block(8)
                             )
                         }
-                    }
+                    }))
                 }
-            }
-        }
+            }))
+        })
         main.postDelayed(pending!!, (if (immediate) 0 else 400).toLong())
     }
 
@@ -159,12 +169,12 @@ internal class PlaceSearch(
         if (places!!.isEmpty()) {
             results.addView(
                 ui!!.text(
-                    "No places found for “$query”.",
-                    14f, Ui.MUTED, false
+                    "No places found for “" + query + "”.",
+                    14f, ui.muted, false
                 ), ui.block(8)
             )
         } else {
-            for (place in places) {
+            for (place: Place? in places) {
                 addPlace(place)
             }
         }
@@ -172,48 +182,37 @@ internal class PlaceSearch(
 
     private fun showSaved(nearby: Runnable) {
         results!!.removeAllViews()
-        results.addView(
-            ui!!.button(
-                "Use my location",
-                Ui.BLUE,
-                Ui.WHITE,
-                nearby
-            ), ui.block(0)
-        )
+        results.addView(ui!!.button("Use my location", ui.accent, ui.surface, nearby), ui.block(0))
 
-        val favorites = store!!.favorites()
-        val listed: MutableSet<String> = HashSet()
+        var favorites: List<Place?>? = store!!.favorites()
+        var listed: MutableSet<String?> = HashSet<String?>()
         if (!favorites!!.isEmpty()) {
             results.addView(ui.title("Saved places", 17f), ui.block(17))
-            for (place in favorites) {
+            for (place: Place? in favorites) {
                 listed.add(place!!.id)
                 addPlace(place)
             }
         }
-        val recents = store.recents()
-        recents!!.removeIf { place: Place? ->
-            listed.contains(
-                place!!.id
-            )
+        if (!showRecent) {
+            return
         }
+        var recents: MutableList<Place?>? = store.recents()
+        recents!!.removeIf(Predicate<Place?>({ place: Place? -> listed.contains(place!!.id) }))
         if (!recents.isEmpty()) {
             results.addView(ui.title("Recent searches", 17f), ui.block(17))
-            for (place in recents) {
+            for (place: Place? in recents) {
                 addPlace(place)
             }
         }
     }
 
     private fun addPlace(place: Place?) {
-        val label = if (place!!.subtitle.trim { it <= ' ' }.isEmpty()
-        ) place.name else """
-     ${place.name}
-     ${place.subtitle}
-     """.trimIndent()
-        val result =
-            ui!!.button(label, Ui.INK, Ui.WHITE) { choose.accept(place) }
-        result.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        result.minHeight = ui.dp(56f)
+        var label: String? = if (place!!.subtitle.trim({ it <= ' ' }).isEmpty()
+        ) place.name else place.name + "\n" + place.subtitle
+        var result: TextView? =
+            ui!!.button(label, ui.ink, ui.surface, Runnable({ choose.accept(place) }))
+        result!!.setGravity(Gravity.START or Gravity.CENTER_VERTICAL)
+        result.setMinHeight(ui.dp(56f))
         results!!.addView(result, ui.block(6))
     }
 
@@ -235,13 +234,13 @@ internal class PlaceSearch(
     }
 
     private fun hideKeyboard() {
-        val keyboard = keyboard()
+        var keyboard: InputMethodManager? = keyboard()
         if (keyboard != null) {
-            keyboard.hideSoftInputFromWindow(input.windowToken, 0)
+            keyboard.hideSoftInputFromWindow(input.getWindowToken(), 0)
         }
     }
 
     private fun keyboard(): InputMethodManager? {
-        return context.getSystemService<InputMethodManager>(InputMethodManager::class.java)
+        return getContext().getSystemService<InputMethodManager>(InputMethodManager::class.java)
     }
 }

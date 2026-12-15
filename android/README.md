@@ -1,6 +1,6 @@
 # Partly Kelvin
 
-A native Android weather app written in Kotlin that defaults to Kelvin. Search for a place or use your phone's approximate location. Switch between K, °C, and °F from the home screen.
+A native Android weather app written in Kotlin that defaults to Kelvin. Search for a place or use your phone's approximate location. Star cities in their forecasts to add them to the Home overview. Tap a saved city to open its forecast, then use Home or Android Back to return. Open Settings from the gear on Home to choose Light or Dark, change temperature units, or view About.
 
 ## Run on your phone
 

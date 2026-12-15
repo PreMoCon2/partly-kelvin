@@ -1,210 +1,185 @@
 package app.partlykelvin.weather
 
 import android.annotation.SuppressLint
-import android.content.res.ColorStateList
-import android.graphics.Typeface
+import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
-import android.view.View
-import android.widget.ImageView
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.ScrollView
-import app.partlykelvin.weather.WeatherStore.Cached
-import java.text.DateFormat
-import java.util.Date
+import android.widget.TextView
 import java.util.function.Consumer
 
-@SuppressLint("ViewConstructor") // Constructed in code with its screen dependencies.
+@SuppressLint("ViewConstructor") // Constructed with screen data.
 internal class HomeScreen(
-    private val ui: Ui,
+    private val ui: Ui?,
     private val state: State,
     private val actions: Actions
-) : ScrollView(
-    ui.context
-) {
-    internal data class Actions(
-        val search: Runnable, val locate: Runnable, val refresh: Runnable, val save: Runnable,
-        val units: Consumer<View>, val attribution: Runnable
-    )
+) : ScrollView(ui!!.context) {
+    internal data class CityCard(val place: Place?, val weather: CityWeather?, val stale: Boolean)
     internal data class State(
-        val place: Place?,
-        val weather: Cached?,
-        val unit: TemperatureUnit,
-        val favorite: Boolean,
-        val locating: Boolean,
-        val loading: Boolean,
-        val locationMessage: String?,
-        val error: String?
+        val cities: List<CityCard?>?, val unit: TemperatureUnit?, val locating: Boolean,
+        val refreshing: Boolean, val updateMessage: String?, val locationMessage: String?
     )
+    internal data class Actions(
+        val settings: Runnable,
+        val search: Runnable,
+        val savedPlaces: Runnable,
+        val locate: Runnable,
+        val refresh: Runnable,
+        val attribution: Runnable,
+        val openForecast: Consumer<Place?>
+    )
+
+    private var cityStrip: HorizontalScrollView? = null
 
     init {
-        isVerticalScrollBarEnabled = false
+        var content: LinearLayout? = ui!!.content(this)
 
-        val content = ui.column()
-        content.setPadding(ui.dp(16f), ui.dp(5f), ui.dp(16f), ui.dp(20f))
-        val width = ui.context.resources.configuration.screenWidthDp
-        addView(
-            content, LayoutParams(
-                if (width > 645) ui.dp(645f) else Ui.MATCH,
-                Ui.WRAP, Gravity.CENTER_HORIZONTAL
+        var header: LinearLayout? = ui.row()
+        header!!.addView(ui.mark(), ui.fixed(40, 40))
+        var title: TextView? = ui.title(ui.context.getString(R.string.app_name), 23f)
+        header.addView(title, ui.weight())
+        var settings: TextView? = ui.button("⚙", ui.accent, ui.surface, actions.settings)
+        settings!!.setTextSize(22f)
+        settings.setContentDescription("Settings")
+        header.addView(settings, ui.fixed(48, 48))
+        content!!.addView(header, ui.block(0))
+
+        var search: TextView? =
+            ui.button("Search city or postal code", ui.muted, ui.surface, actions.search)
+        search!!.setGravity(Gravity.START or Gravity.CENTER_VERTICAL)
+        content.addView(search, ui.block(11))
+
+        content.addView(savedCitiesHeader(), ui.block(17))
+        if (state.cities!!.isEmpty()) {
+            var empty: LinearLayout? = ui.card()
+            empty!!.addView(
+                ui.text(
+                    "Star a city from its forecast to see it here.",
+                    15f, ui.muted, false
+                )
             )
-        )
-
-        content.addView(header(), ui.block(0))
-        val search = ui.button(
-            "Search city or postal code",
-            Ui.MUTED,
-            Ui.WHITE,
-            actions.search
-        )
-        search.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        content.addView(search, ui.block(9))
-
-        if (state.place != null) {
-            content.addView(placeActions(), ui.block(7))
-        }
-        if (state.locationMessage != null) {
-            content.addView(
-                ui.text(state.locationMessage, 13f, Ui.MUTED, true),
-                ui.block(8)
-            )
-        }
-
-        if (state.place == null) {
-            content.addView(welcome(), ui.block(18))
-        } else if (state.weather != null) {
-            appendForecast(content)
-        } else if (state.error != null) {
-            content.addView(statusCard("Forecast unavailable", state.error), ui.block(12))
+            content.addView(empty, ui.block(7))
         } else {
-            content.addView(loading(), ui.block(12))
+            content.addView(savedCities(), ui.block(7))
+            if (state.updateMessage != null) {
+                content.addView(ui.text(state.updateMessage, 13f, ui.muted, false), ui.block(10))
+            }
         }
-        val credits = ui.button(
-            "Weather data sources",
-            Ui.MUTED,
-            Ui.ICE,
-            actions.attribution
+
+        var locate: TextView? = ui.button(
+            if (state.locating) "Finding location…" else "Use my location",
+            ui.onAccent, ui.accent, actions.locate
         )
-        credits.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        content.addView(credits, ui.block(2))
+        locate!!.setEnabled(!state.locating)
+        content.addView(locate, ui.block(18))
+        if (state.locationMessage != null) {
+            content.addView(ui.text(state.locationMessage, 13f, ui.muted, true), ui.block(9))
+        }
+
+        var credits: TextView? =
+            ui.button("Weather data sources", ui.muted, ui.background, actions.attribution)
+        credits!!.setGravity(Gravity.START or Gravity.CENTER_VERTICAL)
+        content.addView(credits, ui.block(3))
     }
 
-    private fun header(): LinearLayout {
-        val header = ui.row()
-        header.addView(mark(), ui.fixed(39, 39))
-        val name = ui.title(ui.context.getString(R.string.app_name), 21f)
-        name.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        header.addView(name, ui.weight())
-        val units = ui.button(state.unit!!.symbol + "  ▾", Ui.BLUE, Ui.WHITE) {}
-        units.setOnClickListener { t: View -> actions.units.accept(t) }
-        units.contentDescription = "Temperature units, " + state.unit.title
-        header.addView(units, ui.fixed(Ui.WRAP, Ui.WRAP))
+    private fun savedCitiesHeader(): LinearLayout? {
+        var header: LinearLayout? = ui!!.row()
+        header!!.addView(ui.title("Saved cities", 21f), ui.weight())
+        if (!state.cities!!.isEmpty()) {
+            var refresh: TextView? = ui.button(
+                if (state.refreshing) "Updating…" else "Refresh",
+                ui.accent, ui.background, actions.refresh
+            )
+            refresh!!.setEnabled(!state.refreshing)
+            header.addView(refresh)
+            if (state.cities.size > 1) {
+                header.addView(ui.button("View all", ui.accent, ui.background, actions.savedPlaces))
+            }
+        }
         return header
     }
 
-    private fun placeActions(): LinearLayout {
-        val row = ui.row()
-        val location = ui.button(
-            if (state.locating) "Finding location…" else "Use my location",
-            Ui.BLUE, Ui.ICE, actions.locate
-        )
-        location.isEnabled = !state.locating
-        row.addView(location, ui.weight())
-
-        val refresh = ui.button(
-            if (state.loading) "Updating…" else "Refresh",
-            Ui.BLUE, Ui.ICE, actions.refresh
-        )
-        refresh.isEnabled = !state.loading
-        row.addView(refresh, ui.fixed(Ui.WRAP, Ui.WRAP))
-
-        if (!state.place!!.isDevice) {
-            val save = ui.button(
-                if (state.favorite) "★" else "☆",
-                Ui.BLUE,
-                Ui.ICE,
-                actions.save
-            )
-            save.textSize = 24f
-            save.contentDescription =
-                if (state.favorite) "Remove saved place" else "Save this place"
-            row.addView(save, ui.fixed(48, 48))
+    private fun savedCities(): HorizontalScrollView {
+        val strip = HorizontalScrollView(ui!!.context)
+        cityStrip = strip
+        strip.isHorizontalScrollBarEnabled = false
+        var cards: LinearLayout? = ui.row()
+        cards!!.setGravity(Gravity.TOP)
+        for (city: CityCard? in state.cities!!) {
+            var position: LinearLayout.LayoutParams? = ui.fixed(178, Ui.WRAP)
+            position!!.rightMargin = ui.dp(9f)
+            cards.addView(cityCard(city), position)
         }
-        return row
+        strip.addView(cards, LayoutParams(Ui.WRAP, Ui.WRAP))
+        return strip
     }
 
-    private fun welcome(): LinearLayout {
-        val card = ui.card()
-        card.gravity = Gravity.CENTER_HORIZONTAL
-        card.setPadding(ui.dp(20f), ui.dp(24f), ui.dp(20f), ui.dp(22f))
-        card.addView(mark(), ui.fixed(105, 105))
-        val heading = ui.title("Your weather in Kelvin", 24f)
-        heading.gravity = Gravity.CENTER
-        card.addView(heading, ui.block(2))
-        val description = ui.text(
-            "Search for a city or see the forecast near you.",
-            15f, Ui.MUTED, false
+    private fun cityCard(city: CityCard?): LinearLayout? {
+        var place: Place? = city!!.place
+        var reading: CityWeather? = city.weather
+        var card: LinearLayout? = ui!!.column()
+        ui.clickable(card, ui.surface, 22f, Runnable({ actions.openForecast.accept(place) }))
+        card!!.setPadding(ui.dp(14f), ui.dp(13f), ui.dp(14f), ui.dp(13f))
+
+        var title: TextView? = ui.text(place!!.name, 18f, ui.ink, true)
+        title!!.setMaxLines(1)
+        title.setEllipsize(TextUtils.TruncateAt.END)
+        card.addView(title, ui.block(0))
+
+        var subtitle: TextView? = ui.text(place.subtitle, 12f, ui.muted, false)
+        subtitle!!.setMaxLines(1)
+        subtitle.setEllipsize(TextUtils.TruncateAt.END)
+        subtitle.setMinHeight(ui.dp(15f))
+        card.addView(subtitle, ui.block(4))
+
+        var temperature: String =
+            if (reading == null) "—" else state.unit!!.format(reading.temperature)
+        var condition: String =
+            if (reading == null) "Open forecast" else Forecast.condition(
+                reading.code,
+                reading.daylight
+            )
+        var weatherRow: LinearLayout? = ui.row()
+        var value: TextView? = ui.text(temperature, 27f, ui.ink, true)
+        value!!.setMaxLines(1)
+        value.setAutoSizeTextTypeUniformWithConfiguration(
+            16, 27, 1,
+            TypedValue.COMPLEX_UNIT_SP
         )
-        description.gravity = Gravity.CENTER
-        card.addView(description, ui.block(8))
-        val locate = ui.button(
-            if (state.locating) "Finding location…" else "Use my location",
-            Ui.WHITE, Ui.BLUE, actions.locate
+        weatherRow!!.addView(value, LinearLayout.LayoutParams(0, ui.dp(43f), 1f))
+        if (reading != null) {
+            weatherRow.addView(
+                WeatherGlyph(ui, reading.code, reading.daylight),
+                ui.fixed(40, 40)
+            )
+        }
+        card.addView(weatherRow, ui.block(5))
+        var note: TextView? =
+            ui.text(if (city.stale) "Last saved reading" else condition, 12f, ui.muted, false)
+        note!!.setMaxLines(1)
+        note.setEllipsize(TextUtils.TruncateAt.END)
+        card.addView(note, ui.block(4))
+
+        card.setContentDescription(
+            (place.name + ", " + place.subtitle + ", "
+                    + temperature + ", " + condition + (if (city.stale) ", last saved reading" else ""))
         )
-        locate.isEnabled = !state.locating
-        card.addView(locate, ui.block(17))
+        for (child in 0 until card.getChildCount()) {
+            card.getChildAt(child)
+                .setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS)
+        }
         return card
     }
 
-    private fun loading(): LinearLayout {
-        val panel = ui.card()
-        panel.addView(ui.title(state.place!!.name, 22f), ui.block(0))
-        val row = ui.row()
-        val progress = ProgressBar(ui.context)
-        progress.indeterminateTintList = ColorStateList.valueOf(Ui.BLUE)
-        row.addView(progress, ui.fixed(22, 22))
-        val label = ui.text("Loading forecast…", 14f, Ui.MUTED, false)
-        val params = ui.weight()
-        params.leftMargin = ui.dp(10f)
-        row.addView(label, params)
-        panel.addView(row, ui.block(14))
-        return panel
+    fun citiesScrollX(): Int {
+        return if (cityStrip == null) 0 else cityStrip!!.getScrollX()
     }
 
-    private fun statusCard(title: String, text: String?): LinearLayout {
-        val panel = ui.card()
-        panel.addView(ui.title(title, 17f), ui.block(0))
-        panel.addView(ui.text(text, 13f, Ui.MUTED, false), ui.block(6))
-        panel.addView(
-            ui.button("Try again", Ui.BLUE, Ui.SOFT, actions.refresh),
-            ui.block(9)
-        )
-        return panel
-    }
-
-    private fun appendForecast(content: LinearLayout) {
-        val place = state.place ?: return
-        val weather = state.weather ?: return
-        if (state.error != null) {
-            content.addView(
-                statusCard("Refresh failed", "Showing the last saved forecast."),
-                ui.block(9)
-            )
+    fun scrollCitiesTo(x: Int) {
+        if (cityStrip != null) {
+            cityStrip!!.post(Runnable({ cityStrip!!.scrollTo(x, 0) }))
         }
-        ForecastView(ui, state.unit, weather.forecast, weather.airQuality)
-            .appendTo(content, place)
-        val updated = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-            .format(Date(weather.loadedAt))
-        content.addView(
-            ui.text("Updated $updated", 12f, Ui.MUTED, false),
-            ui.block(18)
-        )
-    }
-
-    private fun mark(): ImageView {
-        val mark = ImageView(ui.context)
-        mark.setImageResource(R.drawable.kelvin_mark)
-        mark.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        return mark
     }
 }

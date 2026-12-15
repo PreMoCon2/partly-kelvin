@@ -40,13 +40,13 @@ internal data class Forecast(
     companion object {
         @kotlin.Throws(JSONException::class)
         fun fromJson(forecast: JSONObject): Forecast {
-            val current = forecast.getJSONObject("current")
-            val localTime = time(current.optString("time"))
-            val temperature = current.optDouble("temperature_2m")
+            var current: JSONObject = forecast.getJSONObject("current")
+            var localTime: LocalDateTime? = time(current.optString("time"))
+            var temperature: Double = current.optDouble("temperature_2m")
             if (localTime == null || !java.lang.Double.isFinite(temperature)) {
                 throw JSONException("Missing current weather")
             }
-            val now = Now(
+            var now: Now = Now(
                 temperature, current.optDouble("apparent_temperature"),
                 current.optInt("weather_code", -1), current.optInt("is_day", 1) == 1,
                 current.optDouble("relative_humidity_2m"), current.optDouble("wind_speed_10m"),
@@ -55,18 +55,22 @@ internal data class Forecast(
                 current.optDouble("uv_index")
             )
 
-            val hours = readHours(forecast.optJSONObject("hourly"), localTime)
-            val days = readDays(forecast.optJSONObject("daily"))
+            var hours: List<Hour> = readHours(forecast.optJSONObject("hourly"), localTime)
+            var days: List<Day> = readDays(forecast.optJSONObject("daily"))
             return Forecast(localTime, now, hours, days)
         }
 
         private fun readHours(hourly: JSONObject?, localTime: LocalDateTime): List<Hour> {
-            val result: MutableList<Hour> = ArrayList()
-            val times = array(hourly, "time") ?: return result
-            val firstFutureHour = localTime.truncatedTo(ChronoUnit.HOURS).plusHours(1)
-            var index = 0
+            var result: MutableList<Hour> = ArrayList<Hour>()
+            var times: JSONArray? = array(hourly, "time")
+            if (times == null) {
+                return result
+            }
+            var firstFutureHour: LocalDateTime? =
+                localTime.truncatedTo(ChronoUnit.HOURS).plusHours(1)
+            var index: Int = 0
             while (index < times.length() && result.size < 23) {
-                val dateTime = time(times.optString(index))
+                var dateTime: LocalDateTime? = time(times.optString(index))
                 if (dateTime == null || dateTime.isBefore(firstFutureHour)) {
                     index++
                     continue
@@ -85,8 +89,11 @@ internal data class Forecast(
         }
 
         private fun readDays(daily: JSONObject?): List<Day> {
-            val result: MutableList<Day> = ArrayList()
-            val dates = array(daily, "time") ?: return result
+            var result: MutableList<Day> = ArrayList<Day>()
+            var dates: JSONArray? = array(daily, "time")
+            if (dates == null) {
+                return result
+            }
             for (index in 0 until dates.length()) {
                 var date: LocalDate
                 try {
@@ -133,29 +140,29 @@ internal data class Forecast(
         }
 
         private fun array(`object`: JSONObject?, key: String): JSONArray? {
-            return `object`?.optJSONArray(key)
+            return if (`object` == null) null else `object`.optJSONArray(key)
         }
 
         private fun number(`object`: JSONObject?, key: String, index: Int): Double {
-            val values = array(`object`, key)
-            return values?.optDouble(index, Double.NaN) ?: Double.NaN
+            var values: JSONArray? = array(`object`, key)
+            return if (values == null) Double.NaN else values.optDouble(index, Double.NaN)
         }
 
         private fun integer(`object`: JSONObject?, key: String, index: Int, fallback: Int): Int {
-            val values = array(`object`, key)
-            return values?.optInt(index, fallback) ?: fallback
+            var values: JSONArray? = array(`object`, key)
+            return if (values == null) fallback else values.optInt(index, fallback)
         }
 
         private fun string(`object`: JSONObject?, key: String, index: Int): String {
-            val values = array(`object`, key)
+            var values: JSONArray? = array(`object`, key)
             return if (values == null) "" else values.optString(index, "")
         }
 
         private fun time(text: String): LocalDateTime? {
-            return try {
-                LocalDateTime.parse(text)
+            try {
+                return LocalDateTime.parse(text)
             } catch (exception: DateTimeException) {
-                null
+                return null
             }
         }
     }

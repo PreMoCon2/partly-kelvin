@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="color" name="kelvin_launch_surface">@color/kelvin_navy</item>
+    <item type="drawable" name="kelvin_themed_mark">@drawable/kelvin_mark_dark</item>
+    <style name="Theme.PartlyKelvin.Starting" parent="Theme.PartlyKelvin.Dark" />
+</resources>

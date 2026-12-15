@@ -1,6 +1,6 @@
 package app.partlykelvin.weather
 
-internal enum class TemperatureUnit(val symbol: String, val title: String) {
+internal enum class TemperatureUnit private constructor(val symbol: String, val title: String) {
     KELVIN("K", "Kelvin"),
     CELSIUS("°C", "Celsius"),
     FAHRENHEIT("°F", "Fahrenheit");
@@ -27,8 +27,8 @@ internal enum class TemperatureUnit(val symbol: String, val title: String) {
 
     companion object {
         fun restore(name: String?): TemperatureUnit {
-            for (unit in TemperatureUnit.entries) {
-                if (unit.name == name) {
+            for (unit: TemperatureUnit in TemperatureUnit.entries) {
+                if ((unit.name == name)) {
                     return unit
                 }
             }

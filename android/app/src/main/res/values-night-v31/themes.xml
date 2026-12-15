@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.PartlyKelvin.Starting" parent="Theme.PartlyKelvin.Dark">
+        <item name="android:windowSplashScreenBackground">@color/kelvin_launch_surface</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/kelvin_system_splash</item>
+    </style>
+</resources>
