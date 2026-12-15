@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 13 and later use the monochrome layer in mipmap-anydpi-v33. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="MonochromeLauncherIcon">
+    <background android:drawable="@color/kelvin_ice" />
+    <foreground>
+        <inset android:drawable="@drawable/kelvin_mark" android:inset="6dp" />
+    </foreground>
+</adaptive-icon>

@@ -21,3 +21,11 @@ Apply the same icy-blue background to the launcher icon and both wallpapers.
 ## Center the 4K desktop wallpaper
 
 Stack the thermometer K above the centered wordmark and balance the blue and orange curves along the bottom.
+
+## v0.1.0 · First Android build
+
+- Reconstructed the first build from the recorded source and project changes.
+- Added the thermometer K launcher icon and the branded splash screen.
+- Added city and postal-code search, approximate location, recent and starred places, and cached forecasts.
+- Made Kelvin the default, with Celsius and Fahrenheit available.
+- Added current conditions, hourly and 10-day forecasts, and weather details from Open-Meteo, including air quality when available.

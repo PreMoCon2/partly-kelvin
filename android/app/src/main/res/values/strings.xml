@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Partly Kelvin</string>
+    <color name="kelvin_ice">#EFF4FF</color>
+    <color name="kelvin_blue">#2548E8</color>
+</resources>
