@@ -42,3 +42,8 @@ Stack the thermometer K above the centered wordmark and balance the blue and ora
 - Add Settings for the Light and Dark themes, temperature units, and About.
 - Persist theme preferences and apply the dark logo to the app and launch screen.
 - Fetch compact current conditions for saved places together and keep readings available offline.
+
+## Dark wallpaper pack
+
+- Add centered navy desktop wallpapers in 4K and 1080p, and a matching phone wallpaper with room for the lock-screen clock.
+- Use the dark app palette and the approved thermometer K and wordmark.
