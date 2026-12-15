@@ -29,3 +29,8 @@ Stack the thermometer K above the centered wordmark and balance the blue and ora
 - Added city and postal-code search, approximate location, recent and starred places, and cached forecasts.
 - Made Kelvin the default, with Celsius and Fahrenheit available.
 - Added current conditions, hourly and 10-day forecasts, and weather details from Open-Meteo, including air quality when available.
+
+## v0.1.1 · System launch logo fit
+
+- Reconstructed the launch-screen adjustment from the recorded resource change.
+- Added 12% padding per side to the thermometer K Android displays before the branded splash.

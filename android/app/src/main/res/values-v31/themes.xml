@@ -2,6 +2,6 @@
 <resources>
     <style name="Theme.PartlyKelvin.Starting" parent="Theme.PartlyKelvin">
         <item name="android:windowSplashScreenBackground">@color/kelvin_ice</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/kelvin_mark</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/kelvin_system_splash</item>
     </style>
 </resources>
